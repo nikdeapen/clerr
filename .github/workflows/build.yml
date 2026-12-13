@@ -7,8 +7,8 @@ on:
 env:
   CARGO_TERM_COLOR: always
 jobs:
-  build:
-    name: Build (${{ matrix.os }})
+  check:
+    name: Check (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
@@ -50,3 +50,14 @@ jobs:
         uses: dtolnay/rust-toolchain@1.85.0
       - name: Test
         run: cargo test --verbose -- --nocapture
+  build:
+    name: Build
+    needs: [ check, msrv ]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify Jobs
+        run: |
+          if [ "${{ needs.check.result }}" != "success" ] || [ "${{ needs.msrv.result }}" != "success" ]; then
+            exit 1
+          fi
