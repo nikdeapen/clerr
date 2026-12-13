@@ -4,7 +4,6 @@ version = "0.12.0"
 description = "This library aids in command-line error reporting."
 readme = "README.md"
 repository = "https://github.com/nikdeapen/clerr"
-homepage = "https://github.com/nikdeapen/clerr"
 authors = ["Nik Deapen <nik@deapen.com>"]
 edition = "2024"
 rust-version = "1.85"

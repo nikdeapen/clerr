@@ -44,11 +44,13 @@ impl Report {
     //! Properties
 
     /// Gets the code.
+    #[must_use]
     pub const fn code(&self) -> &Code {
         &self.code
     }
 
     /// Gets the entries.
+    #[must_use]
     pub fn entries(&self) -> &[Entry] {
         self.entries.as_slice()
     }
