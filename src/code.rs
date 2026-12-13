@@ -1,9 +1,12 @@
 use crate::Severity;
 use crate::Severity::{Error, Info, Warning};
-use colored::{Color, Colorize};
+use crate::style::{RenderConfig, Style, write_padded};
 use std::fmt::{Display, Formatter};
+use unicode_width::UnicodeWidthStr;
 
 /// A command-line report code with a severity, identifier, and message.
+///
+/// An empty identifier omits `[id]`, and an empty message omits `: `.
 ///
 /// # Display
 ///
@@ -66,7 +69,7 @@ impl Code {
     //! Properties
 
     /// Gets the severity.
-    pub fn severity(&self) -> Severity {
+    pub const fn severity(&self) -> Severity {
         self.severity
     }
 
@@ -81,42 +84,118 @@ impl Code {
     pub fn message(&self) -> &str {
         self.message.as_str()
     }
+
+    pub(crate) fn plain_width(&self) -> usize {
+        let mut width: usize = self.severity.label().len();
+        if !self.id.is_empty() {
+            width += 2 + self.id.width();
+        }
+        if !self.message.is_empty() {
+            width += 2 + self.message.width();
+        }
+        width
+    }
+
+    pub(crate) fn write_unpadded(
+        &self,
+        f: &mut Formatter<'_>,
+        config: RenderConfig,
+    ) -> std::fmt::Result {
+        config.write_styled_with(f, Style::severity(self.severity), |f| {
+            f.write_str(self.severity.label())?;
+            if !self.id.is_empty() {
+                f.write_str("[")?;
+                f.write_str(&self.id)?;
+                f.write_str("]")?;
+            }
+            if !self.message.is_empty() {
+                f.write_str(": ")?;
+            }
+            Ok(())
+        })?;
+        config.write_styled(f, Style::bold(), &self.message)
+    }
+}
+
+#[cfg(test)]
+impl crate::style::Render for Code {
+    fn fmt_with(&self, f: &mut Formatter<'_>, config: RenderConfig) -> std::fmt::Result {
+        write_padded(f, || self.plain_width(), |f| self.write_unpadded(f, config))
+    }
 }
 
 impl Display for Code {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        let color: Color = self.severity.color();
-        write!(
+        write_padded(
             f,
-            "{}{}{}{}{}",
-            self.severity,
-            "[".color(color),
-            self.id.color(color),
-            "]: ".color(color),
-            self.message.bright_white().bold()
+            || self.plain_width(),
+            |f| self.write_unpadded(f, RenderConfig::current()),
         )
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::Code;
-    use colored::Colorize;
+    use crate::style::RenderConfig;
+    use crate::{Code, Severity};
 
     #[test]
-    fn display() {
+    fn constructors_and_getters() {
+        let err: Code = Code::error("E001", "not found");
+        assert_eq!(err.severity(), Severity::Error);
+        assert_eq!(err.id(), "E001");
+        assert_eq!(err.message(), "not found");
+
+        let warn: Code = Code::warning("W002", "unused");
+        assert_eq!(warn.severity(), Severity::Warning);
+
+        let info: Code = Code::info("I003", "note");
+        assert_eq!(info.severity(), Severity::Info);
+    }
+
+    #[test]
+    fn display_dark_and_light() {
         let code: Code = Code::error("E123", "the error message");
-        let result: String = code.to_string();
-        let expected: String = [
-            "error".bright_red(),
-            "[".bright_red(),
-            "E123".bright_red(),
-            "]: ".bright_red(),
-            "the error message".bright_white().bold(),
-        ]
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
-        assert_eq!(result, expected);
+        assert_eq!(
+            format!("{}", RenderConfig::DARK.render(&code)),
+            "\x1b[91merror[E123]: \x1b[0m\x1b[1mthe error message\x1b[0m"
+        );
+        assert_eq!(
+            format!("{}", RenderConfig::LIGHT.render(&code)),
+            "\x1b[31merror[E123]: \x1b[0m\x1b[1mthe error message\x1b[0m"
+        );
+        assert_eq!(
+            format!("{}", RenderConfig::PLAIN.render(&code)),
+            "error[E123]: the error message"
+        );
+    }
+
+    #[test]
+    fn display_empty_fields() {
+        let no_id: Code = Code::warning("", "missing id");
+        assert_eq!(
+            format!("{}", RenderConfig::DARK.render(&no_id)),
+            "\x1b[93mwarning: \x1b[0m\x1b[1mmissing id\x1b[0m"
+        );
+
+        let no_msg: Code = Code::info("I001", "");
+        assert_eq!(
+            format!("{}", RenderConfig::DARK.render(&no_msg)),
+            "\x1b[94minfo[I001]\x1b[0m"
+        );
+
+        let neither: Code = Code::error("", "");
+        assert_eq!(
+            format!("{}", RenderConfig::DARK.render(&neither)),
+            "\x1b[91merror\x1b[0m"
+        );
+    }
+
+    #[test]
+    fn display_padding() {
+        let code: Code = Code::info("I1", "ok");
+        // Plain text is "info[I1]: ok" (width 12).
+        let padded: String = format!("{:>14}", RenderConfig::DARK.render(&code));
+        assert_eq!(padded, "  \x1b[94minfo[I1]: \x1b[0m\x1b[1mok\x1b[0m");
     }
 }

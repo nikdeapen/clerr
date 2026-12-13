@@ -7,10 +7,13 @@ repository = "https://github.com/nikdeapen/clerr"
 homepage = "https://github.com/nikdeapen/clerr"
 authors = ["Nik Deapen <nik@deapen.com>"]
 edition = "2024"
+rust-version = "1.85"
 license = "MIT"
+keywords = ["cli", "error", "report", "diagnostic", "terminal"]
+categories = ["command-line-interface", "development-tools"]
+include = ["src/", "LICENSE", "README.md"]
 
 [dependencies]
-colored = "3"
 unicode-width = "0.2"
 
 [lints.rust]
